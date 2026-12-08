@@ -865,7 +865,7 @@ async function doAuth() {
       if (!e2 && d2 && d2.session) { await enterSession(d2.session); return; }
       switchMode("in");
       authMsg("ok", "Account created. We've emailed " + email + " a link: click it to confirm your email " +
-                    "(check spam if it isn't there in a minute), then sign in. Chat opens once an admin has approved your account.");
+                    "(check spam if it isn't there in a minute), then sign in. An admin will approve your account before you can use the site.");
     } else {
       const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
       if (error && /email not confirmed/i.test(error.message || "")) { offerResend(email); return; }
@@ -887,8 +887,37 @@ $("signout").addEventListener("click", async () => { await sb.auth.signOut(); lo
    BOOT
    ========================================================================= */
 function show(which) {
-  ["boot","auth","onb","app"].forEach(id => $(id).classList.toggle("hide", id !== which));
+  ["boot","auth","pending","onb","app"].forEach(id => { const el = $(id); if (el) el.classList.toggle("hide", id !== which); });
 }
+
+/* site_approval.sql: a new account waits for an admin before it can use
+   anything. Asked once on sign-in, before any data loads; the server refuses
+   everything else from a held account anyway, so this only decides which
+   screen to show. A project without the function, or any error, lets you in
+   as before — the server is the real gate. */
+let pendingPoll = null;
+async function siteAccess() {
+  try {
+    /* never hold the boot on it: a stalled answer counts as "in" */
+    const r = await Promise.race([Promise.resolve(sb.rpc("my_site_access")),
+      new Promise(ok => setTimeout(() => ok({ data: null, error: "slow" }), 8000))]);
+    const { data, error } = r || {};
+    if (error || !data || typeof data.approved !== "boolean") return { approved: true };
+    return data;
+  } catch (e) { return { approved: true }; }
+}
+function showPending(session, access) {
+  show("pending");
+  if (access && access.name) $("pend-lede").textContent = "Thanks for signing up, " + access.name +
+    ". An admin needs to approve your account before you can use Knox Study Track.";
+  if (pendingPoll) return;
+  pendingPoll = setInterval(async () => {
+    if (document.hidden) return;
+    const a = await siteAccess();
+    if (a.approved) { clearInterval(pendingPoll); pendingPoll = null; entering = null; enterSession(session); }
+  }, 30000);
+}
+$("pend-signout").addEventListener("click", async () => { await sb.auth.signOut(); location.reload(); });
 /* ---------------------------------------------------------------------------
    Nothing at start-up may wait forever.
    A request that stalls without failing (school wifi does this) used to leave
@@ -1014,6 +1043,8 @@ async function onSession(session) {
   if (!session) { show("auth"); return; }
   UID = session.user.id;
   show("boot");
+  const access = await siteAccess();
+  if (!access.approved) { showPending(session, access); return; }
   try {
     /* a slow line that really needs longer gets it: 15 s, then 30, 45, 60 */
     await withTimeout(loadAll(), BOOT_PATIENCE_MS * Math.min(4, 1 + loadRetry), "Loading your data took too long. Trying again.");

@@ -131,7 +131,9 @@ function admPendingPaint() {
   ov.innerHTML = `<div class="modal pendsheet" role="dialog" aria-modal="true" aria-labelledby="pend-title">
     <header>
       <div><h2 id="pend-title">New account</h2>
-        <div class="sub">${queue.length > 1 ? `1 of ${queue.length} new · ` : ""}They can use the site now. Chat stays closed until an admin lets them in.</div></div>
+        <div class="sub">${queue.length > 1 ? `1 of ${queue.length} new · ` : ""}${a.site_approved === false
+          ? "Waiting at the door: they can't use the site until an admin lets them in."
+          : "They can use the site now. Chat stays closed until an admin lets them in."}</div></div>
       <button class="x" data-pend="later" data-id="${esc(a.id)}" aria-label="Decide later" style="font-size:22px">&times;</button>
     </header>
     <div class="body">
@@ -155,8 +157,8 @@ function admPendingPaint() {
       <div class="pendgo">
         <button type="button" class="btn ghost" data-pend="later" data-id="${esc(a.id)}">Later</button>
         <button type="button" class="btn ghost penddeny" data-pend="ban" data-id="${esc(a.id)}">${PEND.armed === a.id ? "Tap again to ban" : "Ban"}</button>
-        <button type="button" class="btn ghost" data-pend="wait" data-id="${esc(a.id)}">Keep out of chat</button>
-        <button type="button" class="btn pendok" data-pend="approve" data-id="${esc(a.id)}">Let them chat</button>
+        <button type="button" class="btn ghost" data-pend="wait" data-id="${esc(a.id)}">${a.site_approved === false ? "Let in, no chat" : "Keep out of chat"}</button>
+        <button type="button" class="btn pendok" data-pend="approve" data-id="${esc(a.id)}">${a.site_approved === false ? "Let in + chat" : "Let them chat"}</button>
       </div>
     </div>
   </div>`;
@@ -179,10 +181,11 @@ async function admVet(what, id, where) {
     const { data, error } = await sb.rpc("admin_vet", { target: id, decision: what });
     if (error) { toast("Could not do that: " + error.message, 5200); return false; }
     if (data === "gone") toast("Someone else already dealt with " + name);
-    else toast(data === "approved" ? name + " can chat now"
-             : data === "waiting" ? name + " stays out of chat (still in Vetting)"
+    else toast(data === "approved" ? name + " is in and can chat"
+             : data === "waiting" ? (a.site_approved === false ? name + " is in, but out of chat (still in Vetting)"
+                                                               : name + " stays out of chat (still in Vetting)")
              : name + " banned: account deleted, email blocked", 3600);
-    if (what === "wait") { if (a) a.reviewed_at = new Date().toISOString(); }
+    if (what === "wait") { if (a) { a.reviewed_at = new Date().toISOString(); a.site_approved = true; } }
     else PEND.list = PEND.list.filter(x => x.id !== id);
     if (what === "approve") { const p = DB.profiles.find(x => x.id === id); if (p) p.chat_approved = true; }
     if (what === "ban") DB.profiles = DB.profiles.filter(x => x.id !== id);
@@ -743,8 +746,9 @@ function admVetting() {
   return `
   <div class="adm-h"><div>
     <h2>Vetting</h2>
-    <p>Accounts that can use the site but not chat. Let them chat, or ban a fake (account deleted,
-       email blocked for good). Notes save when you click away.</p>
+    <p>New accounts wait here before they can use the site, along with anyone kept out of chat.
+       Let them in (with or without chat), or ban a fake (account deleted, email blocked for good).
+       Notes save when you click away.</p>
   </div></div>
   ${rows.length ? `<div class="adm-card"><div class="adm-scroll"><table class="adm-t adm-stack">
     <thead><tr><th class="l">Account</th><th class="l">Real name</th><th class="l">Signed up</th><th>Hours</th>
@@ -755,7 +759,8 @@ function admVetting() {
       const where = [a.country, a.user_agent ? admUA(a.user_agent) : "", a.ip].filter(Boolean).join(" · ");
       return `<tr>
         <td class="l">${profileOf(a.id) && profileOf(a.id).id ? admWho(a.id) : `<span class="adm-who"><span class="nm">${esc(a.name || "")}<span class="adm-mail">${esc(a.email || "")}</span></span></span>`}
-          ${a.reviewed_at ? "" : `<span class="adm-flag warn" style="margin-top:4px">New</span>`}</td>
+          ${a.reviewed_at ? "" : `<span class="adm-flag warn" style="margin-top:4px">New</span>`}
+          ${a.site_approved === false ? `<span class="adm-flag critical" style="margin-top:4px">Locked out</span>` : ""}</td>
         <td class="l">${esc(admRealName(n) || "—")}</td>
         <td class="l"><span class="adm-mono">${esc(admWhen(a.created_at))}</span>
           ${where ? `<div class="adm-note-meta">${esc(where)}</div>` : ""}
@@ -765,7 +770,8 @@ function admVetting() {
             placeholder="Why it's here, for the other admins">${esc((ADM_NOTES[a.id] || {}).note || a.note || "")}</textarea>
           <div class="adm-note-meta">${admNoteMeta(a.id)}</div></td>
         <td><div class="adm-act">
-          <button class="adm-btn sm go" data-admvet="approve" data-id="${esc(a.id)}">Let them chat</button>
+          <button class="adm-btn sm go" data-admvet="approve" data-id="${esc(a.id)}">${a.site_approved === false ? "Let in + chat" : "Let them chat"}</button>
+          ${a.site_approved === false ? `<button class="adm-btn sm" data-admvet="wait" data-id="${esc(a.id)}">Let in, no chat</button>` : ""}
           <button class="adm-btn sm" data-admprofile="${esc(a.id)}">View</button>
           <button class="adm-btn sm danger" data-admvet="ban" data-id="${esc(a.id)}">${PEND.armed === a.id ? "Tap again to ban" : "Ban"}</button>
         </div></td>

@@ -751,6 +751,14 @@
               data: T.profiles.map(p => ({ id: p.id, email: EMAIL[p.id] || "" })) });
           }
           if (name === "is_admin") return Promise.resolve({ data: !/admin=0/.test(location.search), error: null });
+          /* site_approval.sql — ?held=1: this account is waiting for an admin.
+             ?held=1&letin=N: let in after N checks, to watch the screen open. */
+          if (name === "my_site_access") {
+            window.__siteChecks = (window.__siteChecks || 0) + 1;
+            const letin = Number((/letin=(\d+)/.exec(location.search) || [])[1]) || 0;
+            const held = /held=1/.test(location.search) && !(letin && window.__siteChecks > letin);
+            return Promise.resolve({ data: { approved: !held, name: "Lewis Christie" }, error: null });
+          }
           if (name === "admin_delete_user") {
             const id = args && args.target;
             if (!id) return Promise.resolve({ data: null, error: { message: "no user given" } });
