@@ -4,6 +4,13 @@
      such as registering a service worker that does not exist here. */
   window.STUDYTRACK_MOCK = true;
 
+  /* The flags below normally come from the page address (?big=1 and so on).
+     /sample sets window.MOCK_QUERY instead, so its address stays clean.
+     ?sample=1 is the press demo: everything a visitor would see, none of the
+     test-only oddities. */
+  const Q = window.MOCK_QUERY != null ? window.MOCK_QUERY : location.search;
+  const SAMPLE = /sample=1/.test(Q);
+
   const uid = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
   const T = { profiles: [], subjects: [], areas: [], sessions: [], goals: [], live_timers: [], admin_audit: [],
               notification_prefs: [], push_subscriptions: [], notification_log: [],
@@ -17,7 +24,7 @@
 
   const joined = n => new Date(Date.now() - n * 864e5).toISOString();
   const people = [
-    { id: ME,     display_name: "Lewis Christie", colour: "#2FCFA6", onboarded: !/onboard=1/.test(location.search), default_goal: 3, weekday_goals: [3,3,3,3,2,5,5], believe_demo: /believe=1/.test(location.search) },
+    { id: ME,     display_name: "Lewis Christie", colour: "#2FCFA6", onboarded: !/onboard=1/.test(Q), default_goal: 3, weekday_goals: [3,3,3,3,2,5,5], believe_demo: /believe=1/.test(Q) },
     { id: uid(2), display_name: "Sam Whitfield",  colour: "#C0564C", onboarded: true, default_goal: 4, weekday_goals: [4,4,4,4,3,6,6] },
     { id: uid(3), display_name: "Priya Raman",    colour: "#7A6BB5", onboarded: true, default_goal: 5, weekday_goals: [5,5,5,5,4,7,7] },
     { id: uid(4), display_name: "Tom Beckett",    colour: "#C9A227", onboarded: true, default_goal: 2, weekday_goals: [2,2,2,2,2,4,4] }
@@ -43,7 +50,7 @@
     ["English Advanced", "#3E7CA6", "2026-10-13", ["Common Module — 1984","Module A — Hag-Seed","Module B — Eliot","Module C — Craft"]],
     ["Business Studies", "#C0564C", "2026-10-26", ["Operations","Marketing","Finance","HR","Past papers"]],
     ["Mathematics Standard 2", "#3FA98A", "2026-10-19", ["Question Practice","Error Review"]],
-    ["Enterprise Computing", "#C9A227", "2008-10-29", ["Content","Technical"]]
+    ["Enterprise Computing", "#C9A227", SAMPLE ? "2026-10-29" : "2008-10-29", ["Content","Technical"]]
   ];
   let sid = 100, aid = 500, ssid = 1000;
   people.forEach(p => {
@@ -86,10 +93,12 @@
     const row = T.subjects.find(x => x.user_id === who && x.name === from);
     if (row) row.name = to;
   };
+  if (!SAMPLE) {
   rename(uid(2), "English Advanced", "english advanced");          /* folds */
   rename(uid(3), "Business Studies", "Business  Studies");         /* folds */
   rename(uid(4), "Enterprise Computing", "Enterprise Computing.");  /* near miss */
   rename(uid(4), "Mathematics Standard 2", "Maths Standard 2");     /* stands alone */
+  }
   const notes = ["Two body paragraphs under time. Second ran long.",
     "Section II past paper — 33/40. Marketing was the weak one.",
     "Reworked every error from yesterday's paper.", "Quote table done, 14 memorised.", null, null];
@@ -143,7 +152,7 @@
 
   /* ?dirty=1 seeds one entry per integrity rule so the admin console's
      detection can actually be exercised locally. Off by default. */
-  if (/dirty=1/.test(location.search)) {
+  if (/dirty=1/.test(Q)) {
     const sam = uid(2), pri = uid(3);
     const samAreas = T.areas.filter(a => a.user_id === sam);
     const A = samAreas[0], B = samAreas[1];
@@ -177,7 +186,7 @@
 
   /* ?stuck=1 reproduces the timer nobody could get rid of: a row of YOUR OWN
      left running for 25 hours. Discarding it has to work from a cold load. */
-  if (/stuck=1/.test(location.search)) {
+  if (/stuck=1/.test(Q)) {
     T.live_timers.push({ user_id: ME, label: "English Advanced", subject_id: null, area_id: null,
       started_at: new Date(Date.now() - 25 * 3600e3).toISOString(), acc_ms: 0, running: true,
       updated_at: new Date(Date.now() - 25 * 3600e3).toISOString() });
@@ -187,7 +196,7 @@
      pause ten minutes ago, so started_at has moved but began_at has not. Two
      sus and a kudos on it, aimed at began_at. They must still show, and must
      land on the session when it is saved. */
-  if (/carry=1/.test(location.search)) {
+  if (/carry=1/.test(Q)) {
     const began = new Date(Date.now() - 40 * 60000).toISOString();
     T.live_timers.push({ user_id: ME, label: "English Advanced", subject_id: null, area_id: null,
       began_at: began, started_at: new Date(Date.now() - 10 * 60000).toISOString(), acc_ms: 20 * 60000,
@@ -206,14 +215,28 @@
   /* ?big=1: the real year group's size, for checking the app stays smooth.
      250 members, sixty days of sessions each, thirty timers running and a
      busy room. */
-  if (/big=1/.test(location.search)) {
+  if (/big=1/.test(Q)) {
     const first = ["Sam","Josh","Will","Jack","Tom","Max","Ryan","Aidan","Nick","James","Ben","Harry","Ollie","Luke","Ethan","Noah","Liam","Kai","Leo","Zac"];
     const last = ["Smith","Nguyen","Brown","Wilson","Taylor","Lee","Martin","White","Clark","Hall","Young","King","Wright","Scott","Green"];
     const cols = ["#3E7CA6","#C0564C","#3FA98A","#C9A227","#7A6BB5","#D96C3B","#2F80ED","#B4339C","#0F8FA0","#6B8E23"];
     let sx = 9000, subx = 20000, mx = 30000;
+    /* ?sample=1: 246 different, made-up names (20 x 15 above repeats) */
+    const sFirst = ["Oliver","Jack","William","Noah","Thomas","James","Lucas","Henry","Charlie","Max","Ethan","Leo",
+      "Harry","Oscar","Archie","Alexander","Samuel","Hugo","Finn","Isaac","Toby","Liam","Daniel","Nathan","Ryan",
+      "Adam","Joshua","Benjamin","Matthew","Felix","Patrick","Hamish","Angus","Callum","Riley","Zachary","Aidan",
+      "Marcus","Kai","Jasper","Arjun","Rohan","Ethan","Kevin","Jason","Andrew","Tim","Sebastian","Elliot","Harvey"];
+    const sLast = ["Anderson","Bennett","Campbell","Davies","Edwards","Fletcher","Graham","Hughes","Irwin","Jensen",
+      "Kelly","Lawson","Mitchell","Nolan","O'Brien","Patel","Quinn","Reid","Stewart","Turner","Underwood","Vaughan",
+      "Walsh","Young","Zhang","Chen","Nguyen","Singh","Park","Kim","Murray","Foster","Gordon","Hayes","Russell",
+      "Spencer","Watson","Brooks","Ellis","Hunter","Lam","Tan","Wong","Sharma","Fraser","McKenzie","Doyle","Burke"];
+    const sNames = [];
+    for (let k = 0; sNames.length < 246; k++) {
+      const n = sFirst[(k * 7) % sFirst.length] + " " + sLast[(k * 11 + Math.floor(k / sLast.length)) % sLast.length];
+      if (!sNames.includes(n) && !people.some(p => p.display_name === n)) sNames.push(n);
+    }
     for (let i = 0; i < 246; i++) {
       const id = uid(100000 + i);
-      T.profiles.push({ id, display_name: first[i % 20] + " " + last[(i * 7) % 15], colour: cols[i % 10], onboarded: true,
+      T.profiles.push({ id, display_name: SAMPLE ? sNames[i] : first[i % 20] + " " + last[(i * 7) % 15], colour: cols[i % 10], onboarded: true,
         default_goal: 2 + (i % 5), weekday_goals: null, created_at: joined(60), hide_hours: i % 23 === 0, hide_others: false });
       const sj = [["English Advanced","#3E7CA6"],["Mathematics Advanced","#3FA98A"],["Business Studies","#C0564C"]].map(([n, c], k) => {
         const r = { id: uid(subx++), user_id: id, name: n, colour: c, exam_date: null, position: k }; T.subjects.push(r); return r; });
@@ -231,20 +254,57 @@
         }
       }
       /* ?live=N: how many people are on the clock (30 unless asked) */
-      if (i < (Number((/live=(\d+)/.exec(location.search) || [])[1]) || 30)) T.live_timers.push({ user_id: id, label: sj[i % 3].name, subject_id: null, area_id: null,
+      if (i < (Number((/live=(\d+)/.exec(Q) || [])[1]) || 30)) T.live_timers.push({ user_id: id, label: sj[i % 3].name, subject_id: null, area_id: null,
         started_at: new Date(Date.now() - (5 + i * 3) * 60000).toISOString(), acc_ms: 0, running: i % 4 !== 0,
         updated_at: new Date().toISOString() });
     }
+    /* ?sample=1: what the year group's room actually sounded like */
+    const sChat = ["locked in for the arvo", "anyone got the 2023 maths adv paper with solutions?",
+      "q14 on the 2022 paper is cooked", "who's at the library tomorrow", "just finished a full timed paper",
+      "business finance flashcards anyone?", "how many hours is everyone doing today", "3 down, 2 to go",
+      "maths tomorrow, good luck everyone", "taking a quick break then back on it", "economics essay plan done finally",
+      "the kudos are keeping me going ngl", "anyone want to do a past paper together at 4?",
+      "who's doing the 2021 paper rn", "made a formula sheet, happy to share", "chem calcs are killing me",
+      "back on the timer", "go Kai you've been on for ages", "8am start tomorrow, early night for me",
+      "marketing case studies done ✅"];
     for (let m = 0; m < 220; m++) T.messages.push({ id: uid(mx++), user_id: uid(100000 + (m * 17) % 246),
-      body: ["larp", "who's at macq", "locked in", "anyone have mod b questions?", "sus", "quote of the day pls"][m % 6],
+      body: SAMPLE ? sChat[(m * 7) % sChat.length]
+                   : ["larp", "who's at macq", "locked in", "anyone have mod b questions?", "sus", "quote of the day pls"][m % 6],
       mentions: [], created_at: new Date(Date.now() - (220 - m) * 4 * 60000).toISOString() });
+  }
+
+  /* ?sample=1: the demo's own account looks like a real member's — about
+     an hour and a half a day for two months and an hour and a half today,
+     on the subjects still to sit — and the chat ends on the conversation,
+     not on an English poll from after the English exam. */
+  if (SAMPLE) {
+    T.messages = T.messages.filter(m => !m.announcement);
+    T.chat_polls = []; T.chat_poll_answers = [];
+    const mine = T.areas.filter(a => a.user_id === ME &&
+      T.subjects.some(x => x.id === a.subject_id && /Business|Mathematics/.test(x.name)));
+    let sx2 = 60000;
+    const at = (day, h, m) => { const t = new Date(day + "T00:00:00"); t.setHours(h, m); return t.toISOString(); };
+    for (let d = 59; d >= 1; d--) {
+      if (d % 9 === 0) continue;
+      const day = add(today(), -d);
+      [[60, 10], [45, 15]].slice(0, 1 + (d % 2)).forEach(([mins, h], k) => {
+        const a = mine[(d + k) % mine.length];
+        T.sessions.push({ id: uid(sx2++), user_id: ME, subject_id: a.subject_id, area_id: a.id, day, minutes: mins,
+          mode: null, note: null, created_at: at(day, h + 1, (d * 7) % 60) });
+      });
+    }
+    [[60, 9, 30], [30, 12, 0]].forEach(([mins, h, m], k) => {
+      const a = mine[k % mine.length];
+      T.sessions.push({ id: uid(sx2++), user_id: ME, subject_id: a.subject_id, area_id: a.id, day: today(), minutes: mins,
+        mode: null, note: null, created_at: at(today(), h, m) });
+    });
   }
 
   /* ?larp=1: larp reports are switched off (the branch larp-reports has
      them), but two of their old alerts are still rows in messages, and the
      room must not show them. Also a busier board — more people, Priya over
      four hours, ten sus on two live timers. */
-  if (/larp=1/.test(location.search)) {
+  if (/larp=1/.test(Q)) {
     const extra = [["Jack Nolan", "#1f7ea1"], ["Mia Chen", "#831199"], ["Oli Park", "#1a8649"],
                    ["Zac Ford", "#804913"], ["Ben Ng", "#5918d4"]];
     extra.forEach(([n, c], i) => T.profiles.push({ id: uid(5 + i), display_name: n, colour: c, onboarded: true,
@@ -276,7 +336,7 @@
        hide_hours on is invisible to everyone but themselves and an admin. The
        real rule is in the database — this is only so the behaviour can be
        exercised locally. */
-    const isAdminHere = !/admin=0/.test(location.search);
+    const isAdminHere = !/admin=0/.test(Q);
     let rows = T[table] ? T[table].slice() : [];
     if ((table === "sessions" || table === "live_timers") && !isAdminHere) {
       const hidden = {};
@@ -356,7 +416,7 @@
       /* ?hang=1: the first read of sessions never comes back, the way a
          request can stall on school wifi, so start-up has to give up on it */
       then(res) {
-        if (table === "sessions" && /hang=1/.test(location.search) && !window.__hung) { window.__hung = true; return new Promise(() => {}); }
+        if (table === "sessions" && /hang=1/.test(Q) && !window.__hung) { window.__hung = true; return new Promise(() => {}); }
         return Promise.resolve({ data: apply(), error: null }).then(res);
       }
     };
@@ -406,7 +466,7 @@
              ?taken=1      signUp reports the email as already registered
              ?confirm=1    signUp needs an email confirmation before sign-in works
              ?badpass=1    signInWithPassword rejects                             */
-          const q = location.search;
+          const q = Q;
           const flag = n => new RegExp("[?&]" + n + "=1").test(q);
           const session = () => ({ user: { id: ME, email: "lewis@example.com", user_metadata: {} } });
           let signedIn = !flag("signedout");
@@ -746,17 +806,20 @@
             return Promise.resolve({ data: { ok: true, id }, error: null });
           }
           if (name === "admin_emails") {
-            if (/admin=0/.test(location.search)) return Promise.resolve({ data: [], error: null });
+            if (/admin=0/.test(Q)) return Promise.resolve({ data: [], error: null });
             return Promise.resolve({ error: null,
               data: T.profiles.map(p => ({ id: p.id, email: EMAIL[p.id] || "" })) });
           }
-          if (name === "is_admin") return Promise.resolve({ data: !/admin=0/.test(location.search), error: null });
+          if (name === "is_admin") return Promise.resolve({ data: !/admin=0/.test(Q), error: null });
           /* site_approval.sql — ?held=1: this account is waiting for an admin.
              ?held=1&letin=N: let in after N checks, to watch the screen open. */
+          /* hsc_lock_flag.sql: the end-of-HSC locks apply, except in the
+             sample, where a visitor should be able to time anything */
+          if (name === "hsc_locks_on") return Promise.resolve({ data: !SAMPLE, error: null });
           if (name === "my_site_access") {
             window.__siteChecks = (window.__siteChecks || 0) + 1;
-            const letin = Number((/letin=(\d+)/.exec(location.search) || [])[1]) || 0;
-            const held = /held=1/.test(location.search) && !(letin && window.__siteChecks > letin);
+            const letin = Number((/letin=(\d+)/.exec(Q) || [])[1]) || 0;
+            const held = /held=1/.test(Q) && !(letin && window.__siteChecks > letin);
             return Promise.resolve({ data: { approved: !held, name: "Lewis Christie" }, error: null });
           }
           if (name === "admin_delete_user") {

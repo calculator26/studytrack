@@ -776,6 +776,7 @@ have reminders on, and the nudge itself is generated and sent without any human 
 | `device_tag.sql` | Each browser keeps a random id in `localStorage` and sends it on sign-in (`device_ping`). `device_log` ties accounts used from the same browser together; the console's Devices tab (`admin_devices`) lists any browser more than one account has signed in from, to catch sock-puppets who make a fresh login each time an old one is deleted. A match is a hint, not proof (a shared home laptop looks the same). Silent — nothing is shown to the member and no account changes. Admins only. Safe to re-run |
 | `chat_gate_flag.sql` | One switch to open chat to everyone or close it again. `app_flags.chat_gate` false lets anyone not muted chat without changing any `chat_approved` value, so flipping it back to true returns every waiting account to waiting. `chat_block` and the app both read `chat_gate_on()`; the app re-reads it each load, so no deploy is needed to flip it. Mute is never affected. Open: `update app_flags set val=false where key='chat_gate'`; close: `val=true`. Safe to re-run |
 | `site_approval.sql` | Run after `ip_ban.sql`. New accounts can't use the site until an admin lets them in: they sign up and confirm as usual, then see a "Waiting for approval" screen that opens by itself once approved. `profiles.site_approved` (existing members approved); `kick_check` refuses every other request from a held account, so it's enforced by the server; the Vetting tab and new-account popup get "Let in + chat" / "Let in, no chat". Switch: `update app_flags set val=false where key='site_gate'` (off) or `val=true` (on). Re-running `kick.sql` or `ip_ban.sql` replaces `kick_check`, so re-run this after them. Safe to re-run |
+| `hsc_lock_flag.sql` | Run after `exams_over.sql` and `hsc_done_lock.sql`. One switch, `app_flags.hsc_locks`, for both end-of-HSC logging locks (a subject closing after its last paper, everything closing after your last paper). Off (the default here) lets members keep logging after the HSC; the app reads the same switch each load. On: `update app_flags set val=true where key='hsc_locks'`. Re-running either lock file drops its check, so re-run this after them. Safe to re-run |
 | `perf.sql` | Row level policies that check who you are once per query, the shared `stats_cache`, and indexes. Safe to re-run |
 | `stats.sql` | The four read-only functions behind them (`crew_clock`, `crew_subject_hours`, `kudos_board`, `reaction_board`, `badge_stats`). Safe to re-run |
 | `config.js` | Your Supabase keys and group name |
@@ -940,3 +941,9 @@ saying so rather than a card that clears while the peloton keeps seeing you stud
 
 **Someone shows as studying who is not** — a running timer heartbeats every 60 seconds. If
 their tab closes, they drop off the live strip about five minutes later.
+
+## /sample — a demo with made-up data
+
+`/sample` is the real site running on an in-browser stand-in backend: 250 students with made-up names, about 25 on the clock, two months of history and a busy year chat, with the clock fixed at mid-HSC (Sunday 18 October 2026, 3:30 pm: English done, Maths tomorrow). Anyone with the link can use it with no account; everything works, and whatever is logged there resets on reload and never touches the real database. A small "Sample data · names are made up" tag sits in the corner.
+
+It is generated from `index.html` and `_test/mock.js`: after changing either, run `node _test/build-sample.js` and commit `sample/`. `sample/boot.js` (the clock, the settings, the tag) is hand-written.

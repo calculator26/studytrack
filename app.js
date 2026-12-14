@@ -1224,7 +1224,7 @@ function normaliseProfiles() {
 async function loadAll() {
   const ticket = timersTicket(), readAt = Date.now();
   const since = crewSince();
-  const [pr, su, ar, se, go, ti, cd, cs, fe, tr, gate] = await Promise.all([
+  const [pr, su, ar, se, go, ti, cd, cs, fe, tr, gate, hl] = await Promise.all([
     sb.from("profiles").select("*"),
     sb.from("subjects").select("*").eq("user_id", UID).order("position"),
     sb.from("areas").select("*").eq("user_id", UID).order("position"),
@@ -1241,9 +1241,12 @@ async function loadAll() {
     timerReactionsQuery(),
     /* Is the chat gate on? Null on a project without the flag, which keeps
        the safe default (gated). */
-    Promise.resolve(sb.rpc("chat_gate_on")).then(r => r, () => ({ data: null }))
+    Promise.resolve(sb.rpc("chat_gate_on")).then(r => r, () => ({ data: null })),
+    /* Do the end-of-HSC locks apply? Null without the flag: they do. */
+    Promise.resolve(sb.rpc("hsc_locks_on")).then(r => r, () => ({ data: null }))
   ]);
   if (gate && typeof gate.data === "boolean") CHAT_GATE_ON = gate.data;
+  if (hl && typeof hl.data === "boolean") HSC_LOCKS_ON = hl.data;
   /* Set off before the last write landed, so it cannot know about it. Throwing
      it away costs one more read; believing it un-deletes things. */
   if (readAt <= dataTouched) return false;
@@ -2618,7 +2621,7 @@ $("ms-save").addEventListener("click", async () => {
   /* a stretch shorter than the 30 s timerRunsNow ignores: it ended now */
   if (!runs.length) runs = [[new Date(Date.now() - elapsedMs()).toISOString(), new Date().toISOString()]];
   /* a timer left going past your last paper: only the time before it counts */
-  const done = myHscDoneAt();
+  const done = HSC_LOCKS_ON ? myHscDoneAt() : null;
   if (done && runs.some(r => new Date(r[1]) > done)) {
     runs = cutExams(runs, [{ at: done, endAt: new Date(8.64e15) }]);
     if (!runs.length) {
@@ -2712,6 +2715,7 @@ function examsOverAt(subjectId) {
 /* Study that starts after the subject's last paper has finished, or null.
    No runs means a timer about to start, now. */
 function examOverBreak(subjectId, runs) {
+  if (!HSC_LOCKS_ON) return null;
   const end = examsOverAt(subjectId);
   if (!end) return null;
   const start = runs && runs.length ? Math.min(...runs.map(r => new Date(r[0]).getTime())) : Date.now();
@@ -2730,6 +2734,7 @@ function myHscDoneAt() {
 /* Study that runs past your last paper, or null. No runs means a timer about
    to start, now. */
 function hscOverBreak(runs) {
+  if (!HSC_LOCKS_ON) return null;
   const done = myHscDoneAt();
   if (!done) return null;
   const end = runs && runs.length ? Math.max(...runs.map(r => new Date(r[1]).getTime())) : Date.now();
@@ -6925,6 +6930,11 @@ let CHAT = { loaded: false, rows: [], oldest: null, unread: 0, atBottom: true, b
    the real gate; this only decides whether the composer is shown. Defaults
    to on, so a read that fails errs on the side of still gating. */
 let CHAT_GATE_ON = true;
+/* Whether finishing the HSC closes logging (exams_over.sql per subject,
+   hsc_done_lock.sql for everything). hsc_lock_flag.sql's hsc_locks switch,
+   read every load like the chat gate; the database triggers read the same
+   switch. Defaults to on, as before the switch existed. */
+let HSC_LOCKS_ON = true;
 /* Mentions waiting to be seen. paintNudgeBar reads this to decide whether to
    stand aside, the same way it reads POKES. */
 let MENTIONS = [];
